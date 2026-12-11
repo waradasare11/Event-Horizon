@@ -4,7 +4,9 @@ import {
   WorkoutCompletionLog, 
   BodyMetric, 
   PaymentTransaction, 
-  UserSubscription 
+  UserSubscription,
+  SleepLog,
+  SleepQualityScore
 } from '../types';
 
 // Client-side payload hashing helper
@@ -210,5 +212,33 @@ export function sanitizeBodyMetric(raw: Partial<BodyMetric>): BodyMetric {
     bodyFatPct: raw.bodyFatPct ? sanitizeNumber(raw.bodyFatPct, 3, 60, 15) : undefined,
     waistCm: raw.waistCm ? sanitizeNumber(raw.waistCm, 40, 200, 80) : undefined,
     notes: sanitizeString(raw.notes, 300),
+  };
+}
+
+const QUALITY_LABELS_BY_SCORE: Record<SleepQualityScore, SleepLog['qualityLabel']> = {
+  1: 'Poor',
+  2: 'Fragmented',
+  3: 'Average',
+  4: 'Good',
+  5: 'Restful',
+};
+
+/**
+ * Sanitizes SleepLog data
+ */
+export function sanitizeSleepLog(raw: Partial<SleepLog>): SleepLog {
+  const score = Math.round(sanitizeNumber(raw.qualityScore, 1, 5, 3)) as SleepQualityScore;
+  return {
+    id: sanitizeString(raw.id || `slp_${raw.date || Date.now()}`, 60),
+    date: sanitizeString(raw.date || new Date().toISOString().slice(0, 10), 12),
+    durationHours: Number(sanitizeNumber(raw.durationHours, 0.5, 16, 7.5).toFixed(1)),
+    qualityScore: score,
+    qualityLabel: QUALITY_LABELS_BY_SCORE[score] || 'Average',
+    bedTime: raw.bedTime ? sanitizeString(raw.bedTime, 10) : undefined,
+    wakeTime: raw.wakeTime ? sanitizeString(raw.wakeTime, 10) : undefined,
+    awakenings: raw.awakenings !== undefined ? Math.round(sanitizeNumber(raw.awakenings, 0, 20, 0)) : undefined,
+    notes: raw.notes ? sanitizeString(raw.notes, 400) : undefined,
+    createdAt: raw.createdAt ? sanitizeString(raw.createdAt, 40) : new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
   };
 }

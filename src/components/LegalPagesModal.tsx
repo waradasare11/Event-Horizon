@@ -127,7 +127,7 @@ export const LegalPagesModal: React.FC<LegalPagesModalProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Operated by AROH AI Technologies • Pune, Maharashtra, India
+                Created &amp; operated by adult founder Warad Asare (18+) • AROH AI Technologies • Pune, Maharashtra, India
               </p>
             </div>
           </div>
@@ -245,7 +245,7 @@ export const LegalPagesModal: React.FC<LegalPagesModalProps> = ({
                     1. Data Fiduciary &amp; Operator Identification
                   </h4>
                   <p>
-                    This application (<strong>AROH</strong>) is developed, operated, and maintained by <strong>AROH AI Technologies</strong>, located in <strong>Pune, Maharashtra, India</strong>. Contact Email: <a href="mailto:support@aroh.fit" className="text-[#1D4ED8] dark:text-[#60A5FA] font-semibold underline">support@aroh.fit</a>.
+                    This application (<strong>AROH</strong>) is created, owned, and operated by adult founder <strong>Warad Asare (18+)</strong> under <strong>AROH AI Technologies</strong>, located in <strong>Pune, Maharashtra, India</strong>. Contact Email: <a href="mailto:support@aroh.fit" className="text-[#1D4ED8] dark:text-[#60A5FA] font-semibold underline">support@aroh.fit</a>.
                   </p>
                 </section>
 

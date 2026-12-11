@@ -1256,7 +1256,7 @@ export const HostAdminPortalModal: React.FC<HostAdminPortalModalProps> = ({
                   setGatePinInput(e.target.value);
                   setGatePinError(null);
                 }}
-                placeholder="Enter Host PIN"
+                placeholder="••••••••"
                 autoFocus
                 className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#3B82F6]"
               />
@@ -1588,7 +1588,7 @@ export const HostAdminPortalModal: React.FC<HostAdminPortalModalProps> = ({
                         <input
                           type={showPassword ? 'text' : 'password'}
                           required
-                          placeholder="Host PIN"
+                          placeholder="••••••••"
                           value={hostPassword}
                           onChange={(e) => setHostPassword(e.target.value)}
                           className="w-full p-3 pr-10 rounded-2xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#191B1A] text-gray-900 dark:text-white font-mono text-xs focus:ring-2 focus:ring-[#3B82F6] focus:border-transparent outline-hidden transition-all"
@@ -2763,7 +2763,7 @@ export const HostAdminPortalModal: React.FC<HostAdminPortalModalProps> = ({
                         <input
                           type={showPassword ? 'text' : 'password'}
                           required
-                          placeholder="Host PIN"
+                          placeholder="••••••••"
                           value={hostPassword}
                           onChange={(e) => setHostPassword(e.target.value)}
                           className="w-full p-3 pr-10 rounded-2xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#191B1A] text-gray-900 dark:text-white font-mono text-xs focus:ring-2 focus:ring-[#3B82F6] focus:border-transparent outline-hidden"

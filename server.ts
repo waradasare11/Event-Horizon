@@ -5,6 +5,7 @@ import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
+import { computeSleepWorkoutCorrelation } from "./src/lib/calc/sleepStats";
 
 dotenv.config();
 
@@ -4146,6 +4147,163 @@ Return ONLY a valid JSON object matching this schema:
     return res.status(500).json({
       success: false,
       error: "Failed to generate goal timeline prediction.",
+      details: error?.message || String(error),
+    });
+  }
+});
+
+// 13b. AI Sleep Pattern vs. Workout RPE & Performance Correlation Insights (Gemini 4 Hydrogen)
+app.post("/api/sleep/insights", async (req, res) => {
+  try {
+    const { sleepLogs, workoutLogs, userProfile } = req.body || {};
+
+    if (!Array.isArray(sleepLogs) || sleepLogs.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: "At least one sleep log entry is required to analyze sleep and performance patterns.",
+      });
+    }
+
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({
+        success: false,
+        error: "AI service is not configured on the server (GEMINI_API_KEY missing).",
+      });
+    }
+
+    const safeWorkouts = Array.isArray(workoutLogs) ? workoutLogs : [];
+    const { metrics, pairedRecords } = computeSleepWorkoutCorrelation(sleepLogs, safeWorkouts);
+
+    const recentSleepSummary = [...sleepLogs]
+      .sort((a: any, b: any) => String(b.date || "").localeCompare(String(a.date || "")))
+      .slice(0, 21)
+      .map((s: any) => ({
+        date: s.date,
+        durationHours: s.durationHours,
+        qualityScore: s.qualityScore,
+        qualityLabel: s.qualityLabel,
+        bedTime: s.bedTime || null,
+        wakeTime: s.wakeTime || null,
+        notes: s.notes || null,
+      }));
+
+    const recentWorkoutsSummary = safeWorkouts
+      .filter((w: any) => !w.isRestDay)
+      .sort((a: any, b: any) => String(b.date || "").localeCompare(String(a.date || "")))
+      .slice(0, 21)
+      .map((w: any) => ({
+        date: w.date,
+        dayName: w.dayName,
+        durationMin: w.durationMin,
+        rpeAverage: w.rpeAverage ?? null,
+        totalVolumeKg: w.totalVolumeKg ?? 0,
+        exercisesCompleted: w.exercisesCompleted,
+        totalExercises: w.totalExercises,
+      }));
+
+    const prompt = `Analyze how this athlete's sleep duration and sleep quality correlate with their workout RPE (Rate of Perceived Exertion) and training performance.
+
+Athlete Context:
+- Name: ${userProfile?.name || "Athlete"}
+- Goal: ${userProfile?.goal || "recomp"}
+- Experience Level: ${userProfile?.experienceLevel || "intermediate"}
+- Target Training Days/Week: ${userProfile?.trainingDaysPerWeek || 4}
+- Target Baseline Sleep: ${userProfile?.dailySleepDurationHours || 7.5} hours
+
+Computed Quantitative Correlation Metrics:
+${JSON.stringify(metrics, null, 2)}
+
+Same-Day Paired Sleep + Workout Records (${pairedRecords.length} paired days):
+${JSON.stringify(pairedRecords.slice(-14), null, 2)}
+
+Recent Sleep Logs (up to 21 days):
+${JSON.stringify(recentSleepSummary, null, 2)}
+
+Recent Training Logs (up to 21 sessions):
+${JSON.stringify(recentWorkoutsSummary, null, 2)}
+
+Instructions:
+1. Ground every numeric claim strictly in the provided metrics and logs. Do not invent workout dates, RPE values, or volumes that are not in the data.
+2. Explain clearly whether shorter (<7h) or lower-quality sleep elevates perceived exertion (RPE) or reduces training volume/output, or identify what additional paired days are needed if pairedDaysCount < 3.
+3. Calculate an integer readinessScore (1-100) reflecting their latest sleep log vs rolling sleep debt and recent RPE load.
+4. Provide 3 specific keyPatterns observed from the logs and 3 concrete, actionable actionableRecommendations for sleep timing, sleep hygiene, and autoregulating today's workout intensity/RPE.`;
+
+    const insightSchema = {
+      type: Type.OBJECT,
+      properties: {
+        headline: {
+          type: Type.STRING,
+          description: "Concise headline summarizing the sleep-to-RPE performance relationship (max 12 words)",
+        },
+        correlationVerdict: {
+          type: Type.STRING,
+          description: "1-2 sentences quantifying how sleep duration and quality track with workout RPE and volume",
+        },
+        readinessScore: {
+          type: Type.INTEGER,
+          description: "Physiological CNS & muscular readiness score from 1 to 100 based on recent sleep & workout RPE",
+        },
+        rpeImpactSummary: {
+          type: Type.STRING,
+          description: "Specific commentary on how sleep hours and quality shift perceived effort (RPE)",
+        },
+        performanceImpactSummary: {
+          type: Type.STRING,
+          description: "Specific commentary on how sleep affects session volume, duration, and completion capacity",
+        },
+        keyPatterns: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: "3 concise data-backed patterns observed across sleep and workout logs",
+        },
+        actionableRecommendations: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: "3 concrete protocol adjustments for sleep hygiene and progressive overload recovery",
+        },
+        todayTrainingGuidance: {
+          type: Type.STRING,
+          description: "Direct single-paragraph recommendation for today's target RPE cap or volume based on the latest sleep entry",
+        },
+      },
+      required: [
+        "headline",
+        "correlationVerdict",
+        "readinessScore",
+        "rpeImpactSummary",
+        "performanceImpactSummary",
+        "keyPatterns",
+        "actionableRecommendations",
+        "todayTrainingGuidance",
+      ],
+    };
+
+    const response = await getAI().models.generateContent({
+      model: "gemini-4-hydrogen",
+      contents: prompt,
+      config: {
+        systemInstruction:
+          "You are an elite sports scientist and sleep physiologist. Analyze sleep duration, sleep quality, workout RPE, and training volume strictly from the athlete's real logged telemetry with clinical precision.",
+        responseMimeType: "application/json",
+        responseSchema: insightSchema,
+      },
+    });
+
+    const parsed = JSON.parse(response.text || "{}");
+
+    return res.json({
+      success: true,
+      data: {
+        ...parsed,
+        metrics,
+        generatedAt: new Date().toISOString(),
+      },
+    });
+  } catch (error: any) {
+    console.error("Error generating sleep correlation insights:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to generate sleep correlation insights with Gemini AI.",
       details: error?.message || String(error),
     });
   }

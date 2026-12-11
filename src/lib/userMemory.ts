@@ -19,6 +19,7 @@ import {
   WorkoutCompletionLog,
   FormAnalysisResult,
   SmartShoppingList,
+  SleepLog,
 } from '../types';
 import { ThemeMode } from './theme';
 import { getOrCreateArohFolder } from './googleWorkspace';
@@ -43,6 +44,7 @@ export interface UserMemorySnapshot {
   mealLogs: MealLog[];
   workoutLogs: WorkoutCompletionLog[];
   bodyMetrics: BodyMetric[];
+  sleepLogs?: SleepLog[];
   formAnalyses: FormAnalysisResult[];
   customRecipes: CustomGeneratedRecipe[];
   shoppingList: SmartShoppingList | null;
@@ -367,6 +369,7 @@ export function sanitizeSnapshotForDrive(snapshot: Partial<UserMemorySnapshot>):
     mealLogs: cleanedMealLogs,
     workoutLogs: snapshot.workoutLogs || [],
     bodyMetrics: snapshot.bodyMetrics || [],
+    sleepLogs: snapshot.sleepLogs || [],
     formAnalyses: snapshot.formAnalyses || [],
     customRecipes: snapshot.customRecipes || [],
     shoppingList: snapshot.shoppingList || null,
@@ -399,6 +402,7 @@ export function buildUserMemorySnapshot(
     mealLogs,
     workoutLogs,
     bodyMetrics: [],
+    sleepLogs: [],
     formAnalyses: [],
   });
 }
@@ -821,6 +825,7 @@ export function saveUserMemory(
     mealLogs: snapshotOverride.mealLogs ?? existing?.mealLogs ?? [],
     workoutLogs: snapshotOverride.workoutLogs ?? existing?.workoutLogs ?? [],
     bodyMetrics: snapshotOverride.bodyMetrics ?? existing?.bodyMetrics ?? [],
+    sleepLogs: snapshotOverride.sleepLogs ?? existing?.sleepLogs ?? [],
     formAnalyses: snapshotOverride.formAnalyses ?? existing?.formAnalyses ?? [],
     customRecipes: snapshotOverride.customRecipes ?? existing?.customRecipes ?? [],
     shoppingList: snapshotOverride.shoppingList !== undefined ? snapshotOverride.shoppingList : existing?.shoppingList || null,
@@ -926,6 +931,7 @@ export async function restoreUserMemory(
                 mealLogs: parsed.mealLogs || [],
                 workoutLogs: parsed.workoutLogs || [],
                 bodyMetrics: parsed.bodyMetrics || [],
+                sleepLogs: parsed.sleepLogs || [],
                 formAnalyses: parsed.formAnalyses || [],
                 customRecipes: parsed.customRecipes || [],
                 shoppingList: parsed.shoppingList || null,
@@ -981,29 +987,32 @@ export async function restoreUserMemory(
               (pData.goal && Number(pData.dailyCalories) > 0 && Number(pData.weightKg) > 0)
             );
 
-            // Fetch subcollections in parallel for complete profile/meals/workouts/metrics restoration
+            // Fetch subcollections in parallel for complete profile/meals/workouts/metrics/sleep restoration
             let meals: MealLog[] = [];
             let workouts: WorkoutCompletionLog[] = [];
             let metrics: BodyMetric[] = [];
+            let sleepLogs: SleepLog[] = [];
             let formAnalyses: FormAnalysisResult[] = [];
 
             try {
-              const [mealsSnap, workoutsSnap, metricsSnap, formSnap] = await Promise.all([
+              const [mealsSnap, workoutsSnap, metricsSnap, sleepSnap, formSnap] = await Promise.all([
                 getDocs(collection(db, 'users', uid, 'mealLogs')),
                 getDocs(collection(db, 'users', uid, 'workoutLogs')),
                 getDocs(collection(db, 'users', uid, 'bodyMetrics')),
+                getDocs(collection(db, 'users', uid, 'sleepLogs')),
                 getDocs(collection(db, 'users', uid, 'formAnalyses')),
               ]);
 
               meals = mealsSnap.docs.map((d) => d.data() as MealLog);
               workouts = workoutsSnap.docs.map((d) => d.data() as WorkoutCompletionLog);
               metrics = metricsSnap.docs.map((d) => d.data() as BodyMetric);
+              sleepLogs = sleepSnap.docs.map((d) => d.data() as SleepLog);
               formAnalyses = formSnap.docs.map((d) => d.data() as FormAnalysisResult);
             } catch (subErr) {
               console.warn('Subcollection fetch notice during Firestore restore:', subErr);
             }
 
-            if (isReturning || meals.length > 0 || workouts.length > 0 || metrics.length > 0) {
+            if (isReturning || meals.length > 0 || workouts.length > 0 || metrics.length > 0 || sleepLogs.length > 0) {
               firestoreSnapshot = sanitizeSnapshotForDrive({
                 schemaVersion: 1,
                 email: cleanEmail,
@@ -1013,6 +1022,7 @@ export async function restoreUserMemory(
                 mealLogs: meals,
                 workoutLogs: workouts,
                 bodyMetrics: metrics,
+                sleepLogs: sleepLogs,
                 formAnalyses: formAnalyses,
               });
             }
@@ -1034,6 +1044,7 @@ export async function restoreUserMemory(
     const mergedMeals = mergeArraysById(base.mealLogs, secondary.mealLogs);
     const mergedWorkouts = mergeArraysById(base.workoutLogs, secondary.workoutLogs);
     const mergedMetrics = mergeArraysById(base.bodyMetrics, secondary.bodyMetrics);
+    const mergedSleep = mergeArraysById(base.sleepLogs || [], secondary.sleepLogs || []);
     const mergedForm = mergeArraysById(base.formAnalyses, secondary.formAnalyses);
     const mergedRecipes = mergeArraysById(base.customRecipes, secondary.customRecipes);
     const mergedCheckIns = mergeArraysById(base.checkIns, secondary.checkIns);
@@ -1048,6 +1059,7 @@ export async function restoreUserMemory(
       mealLogs: mergedMeals,
       workoutLogs: mergedWorkouts,
       bodyMetrics: mergedMetrics,
+      sleepLogs: mergedSleep,
       formAnalyses: mergedForm,
       customRecipes: mergedRecipes,
       checkIns: mergedCheckIns,

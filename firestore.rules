@@ -69,6 +69,14 @@ service cloud.firestore {
         data.formScore is number && data.formScore >= 0 && data.formScore <= 100;
     }
 
+    function isValidSleepLog(data, userId) {
+      return data.userId == userId &&
+        data.date is string && data.date.size() > 0 && data.date.size() <= 20 &&
+        data.durationHours is number && data.durationHours >= 0.5 && data.durationHours <= 24 &&
+        data.qualityScore is number && data.qualityScore >= 1 && data.qualityScore <= 5 &&
+        data.qualityLabel is string && data.qualityLabel.size() <= 30;
+    }
+
     // User Profile Document
     match /users/{userId} {
       allow get: if isOwner(userId);
@@ -104,6 +112,14 @@ service cloud.firestore {
         allow create: if isOwner(userId) && isValidId(metricId) && isValidBodyMetric(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(metricId) && isValidBodyMetric(incoming(), userId) && incoming().userId == existing().userId;
         allow delete: if isOwner(userId) && isValidId(metricId);
+      }
+
+      // Sleep Logs Subcollection
+      match /sleepLogs/{sleepLogId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(sleepLogId) && isValidSleepLog(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(sleepLogId) && isValidSleepLog(incoming(), userId) && incoming().userId == existing().userId;
+        allow delete: if isOwner(userId) && isValidId(sleepLogId);
       }
 
       // Custom Recipes Subcollection

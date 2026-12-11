@@ -10,8 +10,9 @@ import {
   Sun,
   Moon
 } from 'lucide-react';
-import { UserProfile, WorkoutCompletionLog, WorkoutProgram, MealLog } from '../types';
+import { UserProfile, WorkoutCompletionLog, WorkoutProgram, MealLog, SleepLog } from '../types';
 import { fireCelebrationConfetti } from '../lib/confetti';
+import { SleepRecoveryModule } from './SleepRecoveryModule';
 
 interface TodayDashboardViewProps {
   userProfile: UserProfile;
@@ -21,6 +22,9 @@ interface TodayDashboardViewProps {
   workoutLogs: WorkoutCompletionLog[];
   workoutPrograms: WorkoutProgram[];
   mealLogs: MealLog[];
+  sleepLogs?: SleepLog[];
+  onSaveSleepLog?: (log: SleepLog) => void;
+  onDeleteSleepLog?: (id: string) => void;
   onNavigateToFood: () => void;
   onNavigateToWorkout: () => void;
   onOpenCheckIn?: () => void;
@@ -34,6 +38,9 @@ export const TodayDashboardView: React.FC<TodayDashboardViewProps> = ({
   workoutLogs = [],
   workoutPrograms = [],
   mealLogs = [],
+  sleepLogs = [],
+  onSaveSleepLog = () => {},
+  onDeleteSleepLog = () => {},
   onNavigateToFood,
   onNavigateToWorkout,
 }) => {
@@ -613,6 +620,15 @@ export const TodayDashboardView: React.FC<TodayDashboardViewProps> = ({
         </div>
 
       </div>
+
+      {/* Sleep Duration, Quality & AI RPE Correlation Module */}
+      <SleepRecoveryModule
+        userProfile={userProfile}
+        sleepLogs={sleepLogs}
+        workoutLogs={workoutLogs}
+        onSaveSleepLog={onSaveSleepLog}
+        onDeleteSleepLog={onDeleteSleepLog}
+      />
     </div>
   );
 };

@@ -45,6 +45,7 @@ import {
 } from '../lib/performanceMonitoring';
 import { UserProfile, ReconciliationReport } from '../types';
 import { checkIsHostOnServer } from '../lib/subscription';
+import { auth } from '../lib/firebase';
 import {
   getStoredMealLogs,
   getStoredWorkoutLogs,
@@ -77,6 +78,8 @@ export const PerformanceDashboardModal: React.FC<PerformanceDashboardModalProps>
   const [pinInput, setPinInput] = useState('');
   const [pinUnlocked, setPinUnlocked] = useState(false);
   const [pinError, setPinError] = useState(false);
+  const [pinErrorMessage, setPinErrorMessage] = useState<string | null>(null);
+  const [isVerifyingPin, setIsVerifyingPin] = useState(false);
 
   // Data Health & Collection Inventory State
   const [collectionCounts, setCollectionCounts] = useState({
@@ -159,13 +162,49 @@ export const PerformanceDashboardModal: React.FC<PerformanceDashboardModalProps>
 
   if (!isOpen) return null;
 
-  const handleUnlockWithPin = (e: React.FormEvent) => {
+  const handleUnlockWithPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput === '1100' || pinInput === '0000') {
-      setPinUnlocked(true);
-      setPinError(false);
-    } else {
+    const cleanPin = pinInput.trim();
+    if (!cleanPin) {
       setPinError(true);
+      setPinErrorMessage('Please enter your security PIN.');
+      return;
+    }
+    setIsVerifyingPin(true);
+    setPinError(false);
+    setPinErrorMessage(null);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (auth.currentUser) {
+        try {
+          const token = await auth.currentUser.getIdToken();
+          if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+          }
+        } catch {}
+      }
+      const email = (auth.currentUser?.email || userProfile?.email || '').trim().toLowerCase();
+      const res = await fetch('/api/host/verify-pin', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ pin: cleanPin, email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success === true) {
+        setPinUnlocked(true);
+        setPinError(false);
+        setPinErrorMessage(null);
+      } else {
+        setPinUnlocked(false);
+        setPinError(true);
+        setPinErrorMessage(data?.error || 'Incorrect PIN. Authorization denied.');
+      }
+    } catch {
+      setPinUnlocked(false);
+      setPinError(true);
+      setPinErrorMessage('Unable to verify PIN with server.');
+    } finally {
+      setIsVerifyingPin(false);
     }
   };
 
@@ -287,14 +326,16 @@ export const PerformanceDashboardModal: React.FC<PerformanceDashboardModalProps>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleExportData}
-              title="Export Telemetry JSON"
-              className="p-2 rounded-xl text-[#6B7280] dark:text-[#9EA8A2] hover:bg-white dark:hover:bg-[#2A2416] border border-[#E5E7EB] dark:border-[#2A2416] transition-colors cursor-pointer text-xs flex items-center gap-1"
-            >
-              <Download className="w-4 h-4" />
-              <span className="hidden sm:inline">Export</span>
-            </button>
+            {isHost && (
+              <button
+                onClick={handleExportData}
+                title="Export Telemetry JSON"
+                className="p-2 rounded-xl text-[#6B7280] dark:text-[#9EA8A2] hover:bg-white dark:hover:bg-[#2A2416] border border-[#E5E7EB] dark:border-[#2A2416] transition-colors cursor-pointer text-xs flex items-center gap-1"
+              >
+                <Download className="w-4 h-4" />
+                <span className="hidden sm:inline">Export</span>
+              </button>
+            )}
             <button
               onClick={onClose}
               className="p-2 rounded-xl text-[#6B7280] dark:text-[#9EA8A2] hover:bg-white dark:hover:bg-[#2A2416] border border-[#E5E7EB] dark:border-[#2A2416] transition-colors cursor-pointer"
@@ -306,7 +347,7 @@ export const PerformanceDashboardModal: React.FC<PerformanceDashboardModalProps>
 
         {/* Content Body */}
         {!isHost ? (
-          /* Host PIN Authorization Screen */
+          /* Host Authorization Screen */
           <div className="p-8 text-center space-y-5 max-w-md mx-auto my-auto">
             <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto">
               <Lock className="w-7 h-7" />
@@ -316,29 +357,34 @@ export const PerformanceDashboardModal: React.FC<PerformanceDashboardModalProps>
                 Host Master Authorization Required
               </h3>
               <p className="text-xs text-[#6B7280] dark:text-[#9EA8A2] mt-1">
-                This diagnostic telemetry dashboard is restricted to the host administrator. Enter your Host PIN to unlock.
+                This diagnostic telemetry dashboard is restricted to the host administrator. Verify your security PIN on the server to unlock.
               </p>
             </div>
 
             <form onSubmit={handleUnlockWithPin} className="space-y-3">
               <input
                 type="password"
-                maxLength={8}
                 value={pinInput}
-                onChange={(e) => setPinInput(e.target.value)}
-                placeholder="Enter Host PIN (e.g. 1100)"
+                onChange={(e) => {
+                  setPinInput(e.target.value);
+                  setPinError(false);
+                  setPinErrorMessage(null);
+                }}
+                placeholder="••••••••"
+                autoComplete="off"
                 className="w-full text-center tracking-widest text-lg px-4 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#2A2416] bg-[#FAFAF8] dark:bg-[#070707] text-[#1A1D1B] dark:text-[#E8ECE9] focus:outline-none focus:ring-2 focus:ring-[#3B82F6]"
               />
               {pinError && (
                 <div className="text-xs text-red-500 font-semibold">
-                  Incorrect PIN. Please re-enter Host PIN.
+                  {pinErrorMessage || 'Incorrect security PIN. Authorization denied.'}
                 </div>
               )}
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-[#3B82F6] text-white font-bold text-xs hover:bg-[#1D4ED8] transition-all cursor-pointer shadow-sm"
+                disabled={isVerifyingPin || !pinInput.trim()}
+                className="w-full py-2.5 rounded-xl bg-[#3B82F6] text-white font-bold text-xs hover:bg-[#1D4ED8] transition-all cursor-pointer shadow-sm disabled:opacity-50"
               >
-                Unlock Diagnostic Monitor
+                {isVerifyingPin ? 'Verifying...' : 'Unlock Diagnostic Monitor'}
               </button>
             </form>
           </div>

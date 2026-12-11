@@ -1,4 +1,4 @@
-import { UserProfile, MealLog, BodyMetric, WorkoutProgram, CheckInRecord, AIAdjustedMealPlan, CustomGeneratedRecipe, WorkoutCompletionLog, FormAnalysisResult, SmartShoppingList, ShoppingListItem, Exercise } from '../types';
+import { UserProfile, MealLog, BodyMetric, WorkoutProgram, CheckInRecord, AIAdjustedMealPlan, CustomGeneratedRecipe, WorkoutCompletionLog, FormAnalysisResult, SmartShoppingList, ShoppingListItem, Exercise, SleepLog } from '../types';
 import { INITIAL_USER_PROFILE, INITIAL_SAMPLE_MEAL_LOGS, INITIAL_SAMPLE_BODY_METRICS, INITIAL_SAMPLE_WORKOUT_LOGS } from './sample-data';
 import { MASTER_WORKOUT_PROGRAMS } from '../data/workoutPrograms';
 
@@ -6,6 +6,7 @@ const STORAGE_KEYS = {
   PROFILE: 'aroh_user_profile',
   MEAL_LOGS: 'aroh_meal_logs',
   BODY_METRICS: 'aroh_body_metrics',
+  SLEEP_LOGS: 'aroh_sleep_logs',
   WORKOUT_PROGRAMS: 'aroh_workout_programs',
   CHECK_INS: 'aroh_check_ins',
   AI_MEAL_PLAN: 'aroh_ai_meal_plan',
@@ -20,6 +21,7 @@ const LEGACY_STORAGE_KEYS: Record<string, string> = {
   aroh_user_profile: 'peakform_user_profile',
   aroh_meal_logs: 'peakform_meal_logs',
   aroh_body_metrics: 'peakform_body_metrics',
+  aroh_sleep_logs: 'peakform_sleep_logs',
   aroh_workout_programs: 'peakform_workout_programs',
   aroh_check_ins: 'peakform_check_ins',
   aroh_ai_meal_plan: 'peakform_ai_meal_plan',
@@ -751,6 +753,65 @@ export function toggleStoredShoppingItemPurchased(itemId: string, userEmail?: st
   saveStoredSmartShoppingList(updatedList, userEmail);
   return updatedList;
 }
+
+export function getStoredSleepLogs(userEmail?: string): SleepLog[] {
+  try {
+    const raw = readStorageItemWithMigration(STORAGE_KEYS.SLEEP_LOGS, userEmail);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return [...parsed].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      }
+    }
+  } catch (e) {
+    console.error('Failed reading sleep logs from storage', e);
+  }
+  return [];
+}
+
+export function saveStoredSleepLogs(logs: SleepLog[], userEmail?: string): void {
+  try {
+    const effectiveEmail = (userEmail !== undefined ? userEmail : getCurrentActiveEmail()).trim().toLowerCase();
+    const scopedKey = getUserScopedKey(STORAGE_KEYS.SLEEP_LOGS, effectiveEmail);
+    const sorted = [...logs].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const serialized = JSON.stringify(sorted);
+    localStorage.setItem(scopedKey, serialized);
+    if (!effectiveEmail || !effectiveEmail.includes('@')) {
+      localStorage.setItem(STORAGE_KEYS.SLEEP_LOGS, serialized);
+    }
+  } catch (e) {
+    console.error('Failed saving sleep logs to storage', e);
+  }
+}
+
+export function upsertSleepLog(log: SleepLog, userEmail?: string): SleepLog[] {
+  const current = getStoredSleepLogs(userEmail);
+  const filtered = current.filter((item) => item.id !== log.id && item.date !== log.date);
+  const updated = [log, ...filtered].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  saveStoredSleepLogs(updated, userEmail);
+  return updated;
+}
+
+export function deleteSleepLog(id: string, userEmail?: string): SleepLog[] {
+  const current = getStoredSleepLogs(userEmail);
+  const updated = current.filter((item) => item.id !== id);
+  saveStoredSleepLogs(updated, userEmail);
+  return updated;
+}
+
+export function clearStoredSleepLogs(userEmail?: string): void {
+  try {
+    const effectiveEmail = (userEmail !== undefined ? userEmail : getCurrentActiveEmail()).trim().toLowerCase();
+    const scopedKey = getUserScopedKey(STORAGE_KEYS.SLEEP_LOGS, effectiveEmail);
+    localStorage.removeItem(scopedKey);
+    if (!effectiveEmail || !effectiveEmail.includes('@')) {
+      localStorage.removeItem(STORAGE_KEYS.SLEEP_LOGS);
+    }
+  } catch (e) {
+    console.error('Failed clearing sleep logs from storage', e);
+  }
+}
+
 
 
 

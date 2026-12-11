@@ -22,7 +22,12 @@ import {
   clearStoredWorkoutLogs,
   toggleWorkoutDayLog,
   getStoredFormAnalyses,
-  addFormAnalysis
+  addFormAnalysis,
+  getStoredSleepLogs,
+  saveStoredSleepLogs,
+  upsertSleepLog,
+  deleteSleepLog,
+  clearStoredSleepLogs
 } from './lib/storage';
 import { getStoredTheme, applyTheme, ThemeMode, resolveEffectiveTheme } from './lib/theme';
 import { exportUserDataToCSV } from './lib/csvExport';
@@ -35,7 +40,8 @@ import {
   WorkoutProgram, 
   AIAdjustedMealPlan, 
   WorkoutCompletionLog, 
-  FormAnalysisResult 
+  FormAnalysisResult,
+  SleepLog
 } from './types';
 import { 
   auth, 
@@ -58,6 +64,8 @@ import {
   clearAllWorkoutLogsFirestore,
   syncBodyMetric, 
   syncFormAnalysis, 
+  syncSleepLog,
+  deleteSleepLogFirestore,
   subscribeUserData 
 } from './lib/firestoreSync';
 import { useSyncStatus } from './lib/syncManager';
@@ -131,6 +139,7 @@ export default function App() {
   const [userProfile, setUserProfile] = useState<UserProfile>(() => getStoredProfile(getCurrentActiveEmail()));
   const [mealLogs, setMealLogs] = useState<MealLog[]>(() => getStoredMealLogs(getCurrentActiveEmail()));
   const [bodyMetrics, setBodyMetrics] = useState<BodyMetric[]>(() => getStoredBodyMetrics(getCurrentActiveEmail()));
+  const [sleepLogs, setSleepLogs] = useState<SleepLog[]>(() => getStoredSleepLogs(getCurrentActiveEmail()));
   const [workoutPrograms, setWorkoutPrograms] = useState<WorkoutProgram[]>(getStoredWorkoutPrograms());
   const [workoutLogs, setWorkoutLogs] = useState<WorkoutCompletionLog[]>(() => getStoredWorkoutLogs(getCurrentActiveEmail()));
   const [formAnalyses, setFormAnalyses] = useState<FormAnalysisResult[]>(getStoredFormAnalyses());
@@ -193,6 +202,8 @@ export default function App() {
     setMealLogs([]);
     setWorkoutLogs([]);
     setBodyMetrics([]);
+    setSleepLogs([]);
+    clearStoredSleepLogs();
     setFormAnalyses([]);
     setAiMealPlan(null);
     setIsLegalModalOpen(false);
@@ -337,6 +348,7 @@ export default function App() {
         setMealLogs([]);
         setWorkoutLogs([]);
         setBodyMetrics([]);
+        setSleepLogs([]);
         setFormAnalyses([]);
         setWorkoutPrograms([]);
         setAiMealPlan(null);
@@ -353,11 +365,14 @@ export default function App() {
           ...stored,
           email,
           name: user.displayName || stored.name || 'Athlete',
+          age: isHost ? Math.max(18, Number(stored.age) || 26) : stored.age,
+          isUnder18: isHost ? false : stored.isUnder18,
           subscription: isHost ? createHostLifetimeSubscription() : (stored.subscription || createInitialTrialSubscription()),
           isOnboarded: storedIsReturning,
         };
         setUserProfile(updatedInitial);
         saveStoredProfile(updatedInitial);
+        setSleepLogs(getStoredSleepLogs(email));
 
         if (storedIsReturning) {
           setIsOnboardingOpen(false);
@@ -396,13 +411,17 @@ export default function App() {
             };
             if (isHost) {
               mergedProfile.subscription = createHostLifetimeSubscription();
+              mergedProfile.isUnder18 = false;
+              if ((Number(mergedProfile.age) || 0) < 18) {
+                mergedProfile.age = 26;
+              }
             }
 
             // Hydrate profile
             setUserProfile(mergedProfile);
             saveStoredProfile(mergedProfile);
 
-            // Hydrate meals, workouts, metrics, etc.
+            // Hydrate meals, workouts, metrics, sleep logs, etc.
             if (snap.mealLogs && snap.mealLogs.length > 0) {
               setMealLogs(snap.mealLogs);
               saveStoredMealLogs(snap.mealLogs, email);
@@ -414,6 +433,10 @@ export default function App() {
             if (snap.bodyMetrics && snap.bodyMetrics.length > 0) {
               setBodyMetrics(snap.bodyMetrics);
               saveStoredBodyMetrics(snap.bodyMetrics, email);
+            }
+            if (snap.sleepLogs && snap.sleepLogs.length > 0) {
+              setSleepLogs(snap.sleepLogs);
+              saveStoredSleepLogs(snap.sleepLogs, email);
             }
             if (snap.formAnalyses && snap.formAnalyses.length > 0) {
               setFormAnalyses(snap.formAnalyses);
@@ -449,6 +472,7 @@ export default function App() {
               mealLogs: snap.mealLogs,
               workoutLogs: snap.workoutLogs,
               bodyMetrics: snap.bodyMetrics,
+              sleepLogs: snap.sleepLogs,
               formAnalyses: snap.formAnalyses,
               workoutPrograms: snap.workoutPrograms,
               aiMealPlan: snap.aiMealPlan,
@@ -459,6 +483,8 @@ export default function App() {
               ...getStoredProfile(email),
               email,
               name: user.displayName || 'Athlete',
+              age: isHost ? Math.max(18, Number(getStoredProfile(email).age) || 26) : getStoredProfile(email).age,
+              isUnder18: isHost ? false : getStoredProfile(email).isUnder18,
               subscription: isHost ? createHostLifetimeSubscription() : createInitialTrialSubscription(),
               isOnboarded: false,
             };
@@ -468,6 +494,7 @@ export default function App() {
             setMealLogs([]);
             setWorkoutLogs([]);
             setBodyMetrics([]);
+            setSleepLogs([]);
             setFormAnalyses([]);
             setWorkoutPrograms([]);
             setAiMealPlan(null);
@@ -550,6 +577,12 @@ export default function App() {
             if (remoteMetrics && remoteMetrics.length > 0) {
               setBodyMetrics(remoteMetrics);
               saveStoredBodyMetrics(remoteMetrics, email);
+            }
+          },
+          onSleepLogs: (remoteSleepLogs) => {
+            if (remoteSleepLogs && remoteSleepLogs.length > 0) {
+              setSleepLogs(remoteSleepLogs);
+              saveStoredSleepLogs(remoteSleepLogs, email);
             }
           },
           onFormAnalyses: (remoteAnalyses) => {
@@ -707,6 +740,7 @@ export default function App() {
       setUserProfile(defaultProf);
       setMealLogs(getStoredMealLogs(''));
       setBodyMetrics(getStoredBodyMetrics(''));
+      setSleepLogs(getStoredSleepLogs(''));
       setWorkoutLogs(getStoredWorkoutLogs(''));
     } catch (err: any) {
       console.error('Sign Out Error:', err);
@@ -976,20 +1010,60 @@ export default function App() {
     });
   };
 
-  const handleSaveProfile = (updated: UserProfile) => {
-    saveStoredProfile(updated);
-    setUserProfile(updated);
-    syncUserProfile(updated).catch(console.error);
-    backupUserProfileToGoogleDrive(updated).catch(console.warn);
-    saveUserMemory('profile_update', {
-      userProfile: updated,
+  const handleSaveSleepLog = (newSleep: SleepLog) => {
+    const updated = upsertSleepLog(newSleep, userProfile.email);
+    setSleepLogs(updated);
+    syncSleepLog(newSleep).catch(console.error);
+    saveUserMemory('sleep_log_save', {
+      userProfile,
       mealLogs,
       workoutLogs,
       bodyMetrics,
+      sleepLogs: updated,
       formAnalyses,
       workoutPrograms,
       aiMealPlan,
-      email: updated.email || currentUser?.email || undefined,
+      email: userProfile.email || currentUser?.email || undefined,
+      uid: currentUser?.uid || undefined,
+    });
+  };
+
+  const handleDeleteSleepLog = (id: string) => {
+    const updated = deleteSleepLog(id, userProfile.email);
+    setSleepLogs(updated);
+    deleteSleepLogFirestore(id).catch(console.error);
+    saveUserMemory('sleep_log_delete', {
+      userProfile,
+      mealLogs,
+      workoutLogs,
+      bodyMetrics,
+      sleepLogs: updated,
+      formAnalyses,
+      workoutPrograms,
+      aiMealPlan,
+      email: userProfile.email || currentUser?.email || undefined,
+      uid: currentUser?.uid || undefined,
+    });
+  };
+
+  const handleSaveProfile = (updated: UserProfile) => {
+    const normalized: UserProfile = isHostAdmin(updated.email)
+      ? { ...updated, isUnder18: false, age: Math.max(18, Number(updated.age) || 26) }
+      : updated;
+    saveStoredProfile(normalized);
+    setUserProfile(normalized);
+    syncUserProfile(normalized).catch(console.error);
+    backupUserProfileToGoogleDrive(normalized).catch(console.warn);
+    saveUserMemory('profile_update', {
+      userProfile: normalized,
+      mealLogs,
+      workoutLogs,
+      bodyMetrics,
+      sleepLogs,
+      formAnalyses,
+      workoutPrograms,
+      aiMealPlan,
+      email: normalized.email || currentUser?.email || undefined,
       uid: currentUser?.uid || undefined,
     });
   };
@@ -1376,6 +1450,9 @@ export default function App() {
               workoutLogs={workoutLogs}
               workoutPrograms={workoutPrograms}
               mealLogs={mealLogs}
+              sleepLogs={sleepLogs}
+              onSaveSleepLog={handleSaveSleepLog}
+              onDeleteSleepLog={handleDeleteSleepLog}
               onNavigateToFood={() => setActiveTab('food')}
               onNavigateToWorkout={() => setActiveTab('workout')}
               onOpenCheckIn={() => setIsCheckInOpen(true)}

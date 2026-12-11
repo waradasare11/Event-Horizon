@@ -168,7 +168,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
               </h1>
             </div>
             <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400">
-              Operated by <strong>AROH AI Technologies</strong> • Pune, Maharashtra, India
+              Created &amp; operated by adult founder <strong>Warad Asare (18+)</strong> • <strong>AROH AI Technologies</strong> • Pune, Maharashtra, India
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs font-medium text-gray-500 dark:text-gray-400 shrink-0">
@@ -292,7 +292,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                     1. Data Fiduciary &amp; Operator Identification
                   </h3>
                   <p>
-                    This application (<strong>AROH</strong>) is developed, operated, and maintained by <strong>AROH AI Technologies</strong>, located in <strong>Pune, Maharashtra, India</strong>. Contact Email:{' '}
+                    This application (<strong>AROH</strong>) is created, owned, and operated by adult founder <strong>Warad Asare (18+)</strong> under <strong>AROH AI Technologies</strong>, located in <strong>Pune, Maharashtra, India</strong>. Contact Email:{' '}
                     <a href="mailto:support@aroh.fit" className="text-amber-600 dark:text-amber-400 font-semibold underline">
                       support@aroh.fit
                     </a>.

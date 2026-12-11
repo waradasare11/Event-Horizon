@@ -20,7 +20,8 @@ import {
   CustomGeneratedRecipe, 
   FormAnalysisResult,
   ShoppingListItem,
-  HostGrantedSubscription
+  HostGrantedSubscription,
+  SleepLog
 } from '../types';
 import { addMealLog, deleteMealLog, addBodyMetric } from './storage';
 import { 
@@ -28,6 +29,7 @@ import {
   sanitizeMealLog, 
   sanitizeWorkoutLog, 
   sanitizeBodyMetric,
+  sanitizeSleepLog,
   sanitizeString,
   sanitizeNumber 
 } from './securityMiddleware';
@@ -396,6 +398,73 @@ export async function syncBodyMetric(metric: BodyMetric): Promise<void> {
 }
 
 /**
+ * Save or update a SleepLog in Firestore
+ */
+export async function syncSleepLog(log: SleepLog): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+
+  const sanitized = sanitizeSleepLog(log);
+  const safeId = (sanitized.id || `slp_${sanitized.date}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const path = `users/${user.uid}/sleepLogs/${safeId}`;
+  try {
+    const payload = {
+      userId: user.uid,
+      sleepLogId: safeId,
+      date: sanitized.date,
+      durationHours: sanitized.durationHours,
+      qualityScore: sanitized.qualityScore,
+      qualityLabel: sanitized.qualityLabel,
+      bedTime: sanitized.bedTime || '',
+      wakeTime: sanitized.wakeTime || '',
+      awakenings: sanitized.awakenings ?? 0,
+      notes: sanitized.notes || '',
+      createdAt: sanitized.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    await setDoc(doc(db, 'users', user.uid, 'sleepLogs', safeId), payload, { merge: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+/**
+ * Delete a SleepLog from Firestore
+ */
+export async function deleteSleepLogFirestore(sleepLogId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+
+  const safeId = sleepLogId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const path = `users/${user.uid}/sleepLogs/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', user.uid, 'sleepLogs', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Clear all SleepLogs from Firestore for the active user
+ */
+export async function clearAllSleepLogsFirestore(): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+
+  const path = `users/${user.uid}/sleepLogs`;
+  try {
+    const snap = await getDocs(collection(db, 'users', user.uid, 'sleepLogs'));
+    if (!snap.empty) {
+      const batch = writeBatch(db);
+      snap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
  * Save or update CustomRecipe in Firestore
  */
 export async function syncCustomRecipe(recipe: CustomGeneratedRecipe): Promise<void> {
@@ -518,6 +587,7 @@ export function subscribeUserData(
     onMealLogs?: (meals: MealLog[]) => void;
     onWorkoutLogs?: (logs: WorkoutCompletionLog[]) => void;
     onBodyMetrics?: (metrics: BodyMetric[]) => void;
+    onSleepLogs?: (logs: SleepLog[]) => void;
     onCustomRecipes?: (recipes: CustomGeneratedRecipe[]) => void;
     onFormAnalyses?: (analyses: FormAnalysisResult[]) => void;
     onShoppingList?: (items: ShoppingListItem[]) => void;
@@ -657,6 +727,28 @@ export function subscribeUserData(
       },
       (error) => {
         handleFirestoreError(error, OperationType.GET, `users/${userId}/shoppingList`);
+      }
+    )
+  );
+
+  // 8. Sleep Logs
+  const sleepRef = collection(db, 'users', userId, 'sleepLogs');
+  unsubs.push(
+    onSnapshot(
+      sleepRef,
+      (snap) => {
+        if (callbacks.onSleepLogs) {
+          const list = snap.docs
+            .map((d) => ({
+              id: d.id,
+              ...d.data(),
+            }))
+            .sort((a: any, b: any) => String(b.date || '').localeCompare(String(a.date || ''))) as unknown as SleepLog[];
+          callbacks.onSleepLogs(list);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, `users/${userId}/sleepLogs`);
       }
     )
   );
@@ -858,6 +950,7 @@ export async function wipeUserFirestoreData(): Promise<boolean> {
     'mealLogs',
     'workoutLogs',
     'bodyMetrics',
+    'sleepLogs',
     'customRecipes',
     'formAnalyses',
     'shoppingList'

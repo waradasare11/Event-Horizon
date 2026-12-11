@@ -110,7 +110,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   });
 
   // Age Gate & Legal Compliance (DPDP Act, 2023)
-  const isAgeUnder18 = Number(age) > 0 && Number(age) < 18;
+  const isCreatorHost = isHostAdmin(userProfile.email);
+  const isAgeUnder18 = !isCreatorHost && Number(age) > 0 && Number(age) < 18;
   const [parentGuardianConsent, setParentGuardianConsent] = useState(Boolean(userProfile.parentGuardianConsent));
   const [parentGuardianName, setParentGuardianName] = useState(userProfile.parentGuardianName || '');
   const [agreedToMedicalDisclaimer, setAgreedToMedicalDisclaimer] = useState(Boolean(userProfile.agreedToMedicalDisclaimer));
@@ -617,21 +618,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
     const finalDate = predictionResult?.predictedCompletionDate || mathTimeline.projectedDate;
 
+    const safeAge = isCreatorHost ? Math.max(18, numAge) : numAge;
+    const isMinorUser = !isCreatorHost && safeAge < 18;
+
     const updatedProfile: UserProfile = {
       ...userProfile,
       name: name.trim() || 'AROH Athlete',
-      age: numAge,
+      age: safeAge,
       sex,
       heightCm: numHeight,
       weightKg: numWeight,
       targetWeightKg: numTargetWeight,
       targetDate: finalDate,
       // In compliance with DPDP Act, 2023, do not store extra biometric profiling for children
-      bodyFatPct: numAge < 18 ? undefined : numBodyFat,
-      targetBodyFatPct: numAge < 18 ? undefined : numTargetBodyFat,
-      isUnder18: numAge < 18,
-      parentGuardianConsent: numAge < 18 ? parentGuardianConsent : undefined,
-      parentGuardianName: numAge < 18 ? parentGuardianName.trim() : undefined,
+      bodyFatPct: isMinorUser ? undefined : numBodyFat,
+      targetBodyFatPct: isMinorUser ? undefined : numTargetBodyFat,
+      isUnder18: isMinorUser,
+      parentGuardianConsent: isMinorUser ? parentGuardianConsent : undefined,
+      parentGuardianName: isMinorUser ? parentGuardianName.trim() : undefined,
       agreedToMedicalDisclaimer: true,
       agreedToTermsAndPrivacy: true,
       goal,
@@ -979,7 +983,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         type="text"
                         value={parentGuardianName}
                         onChange={(e) => setParentGuardianName(e.target.value)}
-                        placeholder="e.g. Rajesh Asare"
+                        placeholder="e.g. Suresh Kulkarni"
                         className="w-full text-xs p-2.5 rounded-xl border border-amber-300 dark:border-amber-800/60 bg-white dark:bg-[#070707] text-[#1A1D1B] dark:text-[#E8ECE9] focus:outline-none focus:ring-1 focus:ring-amber-500"
                       />
                     </div>

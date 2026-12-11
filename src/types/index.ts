@@ -1135,6 +1135,56 @@ export interface UpiConfigResponse {
   }[];
 }
 
+export type SleepQualityScore = 1 | 2 | 3 | 4 | 5;
+export type SleepQualityLabel = 'Poor' | 'Fragmented' | 'Average' | 'Good' | 'Restful';
+
+export interface SleepLog {
+  id: string;
+  userId?: string;
+  date: string; // YYYY-MM-DD (wake-up / morning date)
+  durationHours: number; // 0.5 to 16.0
+  qualityScore: SleepQualityScore; // 1-5
+  qualityLabel: SleepQualityLabel;
+  bedTime?: string; // HH:mm
+  wakeTime?: string; // HH:mm
+  awakenings?: number;
+  notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SleepCorrelationMetrics {
+  sleepEntriesCount: number;
+  workoutEntriesCount: number;
+  pairedDaysCount: number;
+  avgSleepHours: number | null;
+  avgSleepQuality: number | null;
+  avgRpeAll: number | null;
+  avgRpeUnder7h: number | null;
+  avgRpe7hPlus: number | null;
+  rpeDeltaHours: number | null;
+  avgVolumeUnder7h: number | null;
+  avgVolume7hPlus: number | null;
+  avgRpeLowQuality: number | null;
+  avgRpeHighQuality: number | null;
+  durationRpeCorrelation: number | null;
+  qualityRpeCorrelation: number | null;
+}
+
+export interface SleepPerformanceInsightResult {
+  headline: string;
+  correlationVerdict: string;
+  readinessScore: number;
+  rpeImpactSummary: string;
+  performanceImpactSummary: string;
+  keyPatterns: string[];
+  actionableRecommendations: string[];
+  todayTrainingGuidance: string;
+  metrics: SleepCorrelationMetrics;
+  generatedAt: string;
+}
+
+
 
 
 

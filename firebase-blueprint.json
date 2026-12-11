@@ -97,6 +97,26 @@
       },
       "required": ["userId", "date", "weightKg"]
     },
+    "SleepLog": {
+      "title": "SleepLog",
+      "description": "Daily sleep duration and sleep quality log entry for recovery and RPE correlation tracking",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "sleepLogId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 20 },
+        "durationHours": { "type": "number" },
+        "qualityScore": { "type": "number" },
+        "qualityLabel": { "type": "string", "enum": ["Poor", "Fragmented", "Average", "Good", "Restful"] },
+        "bedTime": { "type": "string", "maxLength": 10 },
+        "wakeTime": { "type": "string", "maxLength": 10 },
+        "awakenings": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["userId", "date", "durationHours", "qualityScore", "qualityLabel"]
+    },
     "CustomRecipe": {
       "title": "CustomRecipe",
       "description": "Saved AI-generated macro-friendly recipe with culinary steps",
@@ -224,6 +244,10 @@
     "/users/{userId}/bodyMetrics/{metricId}": {
       "schema": "BodyMetric",
       "description": "Weight and body composition tracking history"
+    },
+    "/users/{userId}/sleepLogs/{sleepLogId}": {
+      "schema": "SleepLog",
+      "description": "Daily sleep duration and quality logs for recovery & RPE correlation tracking"
     },
     "/users/{userId}/customRecipes/{recipeId}": {
       "schema": "CustomRecipe",
